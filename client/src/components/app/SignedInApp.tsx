@@ -1,49 +1,51 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Outlet,
+  useBlocker,
+  useNavigate,
+  type NavigateOptions,
+  type To,
+} from 'react-router';
 import type { Teacher } from '@prep-period/shared';
 import { logout } from '../../api/auth';
 import { duplicatePlan } from '../../api/plans';
 import { useRequest } from '../../hooks/useRequest';
-import { PlanEditor } from '../plans/PlanEditor';
-import { PlanList } from '../plans/PlanList';
-import { PrintPage } from '../plans/PrintPage';
-import { ProfileForm } from '../profiles/ProfileForm';
+import type { SignedInContext } from './signedInContext';
 
 type Props = {
   teacher: Teacher;
   onSignedOut: () => void;
 };
 
-// the page shown, with what that page needs to open
-type Page =
-  | { kind: 'planList' }
-  | { kind: 'planEditor'; planId: string; newProfileId?: string }
-  | { kind: 'planPrint'; planId: string }
-  | { kind: 'profileForm'; profileId: string | null; returnTo: Page };
+const LEAVE_UNSAVED_MESSAGE =
+  'You have unsaved changes. Leave without saving them?';
 
 /**
- * The page the profile form returns to after saving. A profile created from
- * a plan returns to that plan, now using the new profile.
- */
-function pageAfterProfileSave(
-  form: Extract<Page, { kind: 'profileForm' }>,
-  savedProfileId: string,
-): Page {
-  if (form.profileId === null && form.returnTo.kind === 'planEditor') {
-    return { ...form.returnTo, newProfileId: savedProfileId };
-  }
-  return form.returnTo;
-}
-
-/**
- * The app for a signed-in teacher, opening on the plan list. Calls
- * `onSignedOut` once signing out succeeds; a failed sign out shows its error.
- * While the open page has unsaved changes, leaving it, signing out, reloading
- * or closing the tab asks first.
+ * The app for a signed-in teacher, showing the page the path names.
+ * Signing out resets the path to `/`, then calls `onSignedOut`; a failed
+ * sign out shows its error. While the page has unsaved changes, leaving it
+ * asks first, except through `leaveWithoutAsking`.
  */
 export function SignedInApp({ teacher, onSignedOut }: Props) {
-  const [page, setPage] = useState<Page>({ kind: 'planList' });
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  // the blocker clears it after one navigation, so later ones still ask
+  const skipLeaveUnsavedConfirmation = useRef(false);
+  const navigate = useNavigate();
   const { pending: signingOut, error, run } = useRequest();
+
+  const blocker = useBlocker(() => {
+    if (skipLeaveUnsavedConfirmation.current) {
+      skipLeaveUnsavedConfirmation.current = false;
+      return false;
+    }
+    return hasUnsavedChanges;
+  });
+
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    if (window.confirm(LEAVE_UNSAVED_MESSAGE)) blocker.proceed();
+    else blocker.reset();
+  }, [blocker]);
 
   useEffect(() => {
     if (!hasUnsavedChanges) return;
@@ -56,42 +58,44 @@ export function SignedInApp({ teacher, onSignedOut }: Props) {
   }, [hasUnsavedChanges]);
 
   /**
-   * Whether the open page can be left: true without asking when nothing is
+   * Whether the page can be left: true without asking when nothing is
    * unsaved. With unsaved changes, asks the teacher whether to leave without
    * saving them and returns their answer.
    */
   function confirmLeavingUnsaved() {
-    return (
-      !hasUnsavedChanges ||
-      window.confirm('You have unsaved changes. Leave without saving them?')
-    );
+    return !hasUnsavedChanges || window.confirm(LEAVE_UNSAVED_MESSAGE);
+  }
+
+  function leaveWithoutAsking(to: To, options?: NavigateOptions) {
+    skipLeaveUnsavedConfirmation.current = true;
+    navigate(to, options);
   }
 
   /**
-   * Opens `next`, unless the teacher chooses to stay on the open page.
+   * Duplicates the plan and opens the copy's editor. With unsaved changes it
+   * asks first, and Cancel makes no copy. If the server can't make the copy,
+   * throws its error and stays on the page.
    */
-  function leaveTo(next: Page) {
-    if (confirmLeavingUnsaved()) setPage(next);
-  }
-
-  /**
-   * Duplicates the plan and opens the copy. Asks first when the open page
-   * has unsaved changes, and staying makes no copy. Rejects when the copy
-   * fails, leaving the page open.
-   */
-  async function duplicateAndOpen(planId: string) {
+  async function duplicateAndEdit(planId: string) {
     if (!confirmLeavingUnsaved()) return;
     const copy = await duplicatePlan(planId);
-    setPage({ kind: 'planEditor', planId: copy.id });
+    leaveWithoutAsking(`/plans/${copy.id}/edit`);
   }
 
   function handleSignOut() {
     if (!confirmLeavingUnsaved()) return;
     return run(async () => {
       await logout();
+      leaveWithoutAsking('/', { replace: true });
       onSignedOut();
     });
   }
+
+  const context: SignedInContext = {
+    onUnsavedChange: setHasUnsavedChanges,
+    duplicateAndEdit,
+    leaveWithoutAsking,
+  };
 
   return (
     <>
@@ -102,56 +106,7 @@ export function SignedInApp({ teacher, onSignedOut }: Props) {
         </button>
       </p>
       {error && <p role="alert">{error}</p>}
-      {page.kind === 'planList' && (
-        <PlanList
-          onOpen={(planId) => setPage({ kind: 'planEditor', planId })}
-          onNewProfile={() =>
-            setPage({
-              kind: 'profileForm',
-              profileId: null,
-              returnTo: page,
-            })
-          }
-          onDuplicate={duplicateAndOpen}
-        />
-      )}
-      {page.kind === 'planEditor' && (
-        <PlanEditor
-          // a new editor for each plan: drafts never carry over to a copy
-          key={page.planId}
-          planId={page.planId}
-          newProfileId={page.newProfileId}
-          onClose={() => leaveTo({ kind: 'planList' })}
-          onDeleted={() => setPage({ kind: 'planList' })}
-          onDuplicate={() => duplicateAndOpen(page.planId)}
-          onPrint={() => leaveTo({ kind: 'planPrint', planId: page.planId })}
-          onEditProfile={(profileId) =>
-            leaveTo({ kind: 'profileForm', profileId, returnTo: page })
-          }
-          onNewProfile={() =>
-            leaveTo({
-              kind: 'profileForm',
-              profileId: null,
-              returnTo: { kind: 'planEditor', planId: page.planId },
-            })
-          }
-          onUnsavedChange={setHasUnsavedChanges}
-        />
-      )}
-      {page.kind === 'planPrint' && (
-        <PrintPage
-          planId={page.planId}
-          onClose={() => setPage({ kind: 'planEditor', planId: page.planId })}
-        />
-      )}
-      {page.kind === 'profileForm' && (
-        <ProfileForm
-          profileId={page.profileId}
-          onSaved={(profile) => setPage(pageAfterProfileSave(page, profile.id))}
-          onClose={() => leaveTo(page.returnTo)}
-          onUnsavedChange={setHasUnsavedChanges}
-        />
-      )}
+      <Outlet context={context} />
     </>
   );
 }

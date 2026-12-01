@@ -1,4 +1,5 @@
 import { useEffect, useState, type SubmitEvent } from 'react';
+import { Link, useNavigate } from 'react-router';
 import type { ClassroomProfileSummary, PlanSummary } from '@prep-period/shared';
 import { errorMessage } from '../../api/client';
 import { createPlan, deletePlan, getPlans } from '../../api/plans';
@@ -9,20 +10,19 @@ import { matchesFilter } from '../../planFilters';
 import { TemplateFilter } from './TemplateFilter';
 
 type Props = {
-  onOpen: (planId: string) => void;
-  onNewProfile: () => void;
   onDuplicate: (planId: string) => Promise<void>;
 };
 
 /**
  * The teacher's plans, which can be opened, duplicated or deleted, and a
  * form to create one, replaced by a request for a profile while there are
- * no live profiles. Creating a plan opens it through `onOpen`; a rejected
+ * no live profiles. Creating a plan opens its editor; a rejected
  * `onDuplicate` shows its error. While the list holds both templates and
  * other plans, it can be filtered by kind, remembering the last choice in
  * this browser.
  */
-export function PlanList({ onOpen, onNewProfile, onDuplicate }: Props) {
+export function PlanList({ onDuplicate }: Props) {
+  const navigate = useNavigate();
   // null until the first load answers, so loading and an empty list differ
   const [plans, setPlans] = useState<PlanSummary[] | null>(null);
   // null while the profile list loads
@@ -62,7 +62,7 @@ export function PlanList({ onOpen, onNewProfile, onDuplicate }: Props) {
     e.preventDefault();
     await run(async () => {
       const plan = await createPlan({ title });
-      onOpen(plan.id);
+      navigate(`/plans/${plan.id}/edit`);
     });
   }
 
@@ -86,9 +86,7 @@ export function PlanList({ onOpen, onNewProfile, onDuplicate }: Props) {
   return (
     <section>
       <h2>Plans</h2>
-      <button type="button" onClick={onNewProfile}>
-        New classroom profile
-      </button>
+      <Link to="/profiles/new">New classroom profile</Link>
       {profiles?.length === 0 ? (
         <p>
           Every plan uses a classroom profile. Create one to start planning.
@@ -130,15 +128,14 @@ export function PlanList({ onOpen, onNewProfile, onDuplicate }: Props) {
                   {plan.isTemplate && ' · Template'}
                   {plan.date && ` · ${plan.date}`} · {plan.profile.name}
                   {plan.profile.isArchived && ' (archived)'}
-                  {/* labels name the plan, since every row's buttons look
+                  {/* labels name the plan, since every row's controls look
                       alike */}
-                  <button
-                    type="button"
+                  <Link
+                    to={`/plans/${plan.id}/edit`}
                     aria-label={`Open "${plan.title}"`}
-                    onClick={() => onOpen(plan.id)}
                   >
                     Open
-                  </button>
+                  </Link>
                   <button
                     type="button"
                     aria-label={`Duplicate "${plan.title}"`}

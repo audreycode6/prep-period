@@ -1,28 +1,35 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import type { Plan } from '@prep-period/shared';
-import { errorMessage } from '../../api/client';
+import { ApiError, errorMessage } from '../../api/client';
 import { getPlan } from '../../api/plans';
+import { PlanNotFoundPage } from '../app/NotFoundPage';
 import { PlanView } from './PlanView';
 
 type Props = {
   planId: string;
-  onClose: () => void;
 };
 
 /**
  * The saved plan, ready to print. Print stays disabled until the plan loads,
  * and from then until the page closes the tab's title is the plan's title.
- * Shows an error when the plan fails to load.
+ * Shows an error when the plan fails to load, and the not-found page when
+ * it doesn't exist.
  */
-export function PrintPage({ planId, onClose }: Props) {
+export function PrintPage({ planId }: Props) {
   // null until the load answers
   const [plan, setPlan] = useState<Plan | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [planNotFound, setPlanNotFound] = useState(false);
 
   useEffect(() => {
     getPlan(planId)
       .then(setPlan)
-      .catch((err: unknown) => setError(errorMessage(err)));
+      .catch((err: unknown) =>
+        err instanceof ApiError && err.status === 404
+          ? setPlanNotFound(true)
+          : setError(errorMessage(err)),
+      );
   }, [planId]);
 
   // browsers suggest the page's title as a saved PDF's file name
@@ -35,12 +42,12 @@ export function PrintPage({ planId, onClose }: Props) {
     };
   }, [plan]);
 
+  if (planNotFound) return <PlanNotFoundPage />;
+
   return (
     <section>
       <div className="screen-only">
-        <button type="button" onClick={onClose}>
-          Back to plan
-        </button>
+        <Link to={`/plans/${planId}/edit`}>Back to plan</Link>
         <button
           type="button"
           disabled={plan === null}

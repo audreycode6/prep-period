@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import {
   overlappingBlockIds,
   type Block,
@@ -6,14 +7,15 @@ import {
   type Plan,
 } from '@prep-period/shared';
 import { deleteBlock, updateBlock } from '../../api/blocks';
-import { errorMessage } from '../../api/client';
-import { addBlock, deletePlan, getPlan, updatePlan } from '../../api/plans';
+import { ApiError, errorMessage } from '../../api/client';
+import { addBlock, deletePlan, getPlan } from '../../api/plans';
 import {
   useReportUnsavedChanges,
   useUnsavedSections,
   type OnUnsavedChange,
 } from '../../hooks/unsavedChanges';
 import { useRequest } from '../../hooks/useRequest';
+import { PlanNotFoundPage } from '../app/NotFoundPage';
 import { BlockForm, type BlockFormValues } from '../blocks/BlockForm';
 import { PlanBlock } from '../blocks/PlanBlock';
 import { PlanDate } from './PlanDate';
@@ -24,38 +26,29 @@ import { TodayNote } from './TodayNote';
 
 type Props = {
   planId: string;
-  onClose: () => void;
   onDeleted: () => void;
   onDuplicate: () => Promise<void>;
-  onPrint: () => void;
-  onEditProfile: (profileId: string) => void;
-  onNewProfile: () => void;
   onUnsavedChange?: OnUnsavedChange;
-  // a profile just created from this plan, which the plan moves onto
-  newProfileId?: string;
 };
 
 /**
  * Editor for one plan: its date, profile, today-note and blocks, with their
  * activities and annotations. `onDeleted` fires only once the plan is
  * deleted, after confirming. A rejected `onDuplicate` shows its error.
- * `onUnsavedChange` covers the whole plan. Given `newProfileId`, moves the
- * plan onto that profile as it loads.
+ * `onUnsavedChange` covers the whole plan. A plan that doesn't exist shows
+ * the not-found page.
  */
 export function PlanEditor({
   planId,
-  onClose,
   onDeleted,
   onDuplicate,
-  onPrint,
-  onEditProfile,
-  onNewProfile,
   onUnsavedChange,
-  newProfileId,
 }: Props) {
+  const navigate = useNavigate();
   // null until the first load answers
   const [plan, setPlan] = useState<Plan | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [planNotFound, setPlanNotFound] = useState(false);
   // the block whose edit form is open, or null when none is
   const [editingBlockId, setEditingBlockId] = useState<string | null>(null);
   const { pending: copying, error: copyError, run: runCopy } = useRequest();
@@ -63,12 +56,14 @@ export function PlanEditor({
   useReportUnsavedChanges(hasUnsavedChanges, onUnsavedChange);
 
   useEffect(() => {
-    const load =
-      newProfileId === undefined
-        ? getPlan(planId)
-        : updatePlan(planId, { profileId: newProfileId });
-    load.then(setPlan).catch((err: unknown) => setError(errorMessage(err)));
-  }, [planId, newProfileId]);
+    getPlan(planId)
+      .then(setPlan)
+      .catch((err: unknown) =>
+        err instanceof ApiError && err.status === 404
+          ? setPlanNotFound(true)
+          : setError(errorMessage(err)),
+      );
+  }, [planId]);
 
   async function reload() {
     try {
@@ -161,6 +156,8 @@ export function PlanEditor({
     }
   }
 
+  if (planNotFound) return <PlanNotFoundPage />;
+
   // ids of the blocks whose times overlap another block's
   const overlappingIds = plan
     ? overlappingBlockIds(plan.blocks)
@@ -168,18 +165,14 @@ export function PlanEditor({
 
   return (
     <section>
-      <button type="button" onClick={onClose}>
-        Back to plans
-      </button>
+      <Link to="/plans">Back to plans</Link>
       {error && <p role="alert">{error}</p>}
       {plan === null ? (
         !error && <p>Loading plan...</p>
       ) : (
         <>
           <h2>{plan.title}</h2>
-          <button type="button" onClick={onPrint}>
-            Print View
-          </button>
+          <Link to={`/plans/${plan.id}/print`}>Print View</Link>
           <TemplateToggle
             planId={plan.id}
             isTemplate={plan.isTemplate}
@@ -211,15 +204,12 @@ export function PlanEditor({
           <ProfileSelect
             plan={plan}
             onSaved={setPlan}
-            onNewProfile={onNewProfile}
+            onNewProfile={() => navigate(`/profiles/new?planId=${plan.id}`)}
           />
           {!plan.profile.isArchived && (
-            <button
-              type="button"
-              onClick={() => onEditProfile(plan.profile.id)}
-            >
+            <Link to={`/profiles/${plan.profile.id}/edit?planId=${plan.id}`}>
               Edit profile
-            </button>
+            </Link>
           )}
           <TodayNote
             planId={plan.id}
