@@ -1,4 +1,5 @@
 import { useEffect, useState, type SubmitEvent } from 'react';
+import { Link } from 'react-router';
 import {
   contactSchema,
   profileEntrySchema,
@@ -8,7 +9,7 @@ import {
   type ProfileCreate,
   type ProfileEntry,
 } from '@prep-period/shared';
-import { errorMessage } from '../../api/client';
+import { ApiError, errorMessage } from '../../api/client';
 import {
   createProfile,
   getProfile,
@@ -20,14 +21,16 @@ import {
   type OnUnsavedChange,
 } from '../../hooks/unsavedChanges';
 import { useRequest } from '../../hooks/useRequest';
+import { NotFoundPage } from '../app/NotFoundPage';
 import { ContactList, type ContactDraft } from './ContactList';
 import { ProfileEntryList, type EntryDraft } from './ProfileEntryList';
 
 type Props = {
   // the profile to edit, or null to create a new one
   profileId: string | null;
-  onSaved: (profile: ClassroomProfile) => void;
-  onClose: () => void;
+  // where Cancel goes, replacing the form in the browser's history
+  returnTo: string;
+  onSaved: (profile: ClassroomProfile) => Promise<void>;
   onUnsavedChange?: OnUnsavedChange;
 };
 
@@ -92,12 +95,14 @@ function toFields(draft: ProfileDraft): ProfileCreate {
 /**
  * A form that creates a classroom profile, or edits the one `profileId`
  * names. Save stays disabled until every field is valid. Hands the saved
- * profile to `onSaved`; Cancel calls `onClose`.
+ * profile to `onSaved`. A rejected `onSaved` shows its error and leaves the
+ * form editing the saved profile. A profile that doesn't exist shows the
+ * not-found page.
  */
 export function ProfileForm({
   profileId,
+  returnTo,
   onSaved,
-  onClose,
   onUnsavedChange,
 }: Props) {
   // the profile being edited, or null for a new one
@@ -108,6 +113,7 @@ export function ProfileForm({
   // they choose which
   const [hasNoLiveProfiles, setHasNoLiveProfiles] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [profileNotFound, setProfileNotFound] = useState(false);
   const { pending: saving, error: saveError, run } = useRequest();
 
   useEffect(() => {
@@ -123,7 +129,11 @@ export function ProfileForm({
             setProfile(saved);
             setDraft(toDraft(saved));
           });
-    load.catch((err: unknown) => setLoadError(errorMessage(err)));
+    load.catch((err: unknown) =>
+      err instanceof ApiError && err.status === 404
+        ? setProfileNotFound(true)
+        : setLoadError(errorMessage(err)),
+    );
   }, [profileId]);
 
   const hasUnsavedChanges =
@@ -132,12 +142,25 @@ export function ProfileForm({
       JSON.stringify(toFields(toDraft(profile)));
   useReportUnsavedChanges(hasUnsavedChanges, onUnsavedChange);
 
+  const cancelLink = (
+    <Link to={returnTo} replace>
+      Cancel
+    </Link>
+  );
+
+  if (profileNotFound) {
+    return (
+      <NotFoundPage
+        heading="Profile not found"
+        message="This profile doesn't exist."
+      />
+    );
+  }
+
   if (draft === null) {
     return (
       <section>
-        <button type="button" onClick={onClose}>
-          Cancel
-        </button>
+        {cancelLink}
         {loadError ? (
           <p role="alert">{loadError}</p>
         ) : (
@@ -175,8 +198,8 @@ export function ProfileForm({
 
   /**
    * Saves the form as a new profile, or as the edited one with its fields
-   * set to what's in the form. On success hands the saved profile to
-   * `onSaved`; on failure shows the error and lets the teacher try again.
+   * set to what's in the form, then hands the saved profile to `onSaved`.
+   * On failure shows the error and lets the teacher try again.
    */
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -184,12 +207,16 @@ export function ProfileForm({
     const fields = toFields(draft);
     await run(async () => {
       if (profile === null) {
-        onSaved(await createProfile(fields));
+        const created = await createProfile(fields);
+        // if onSaved fails, saving again updates this profile, not a new one
+        setProfile(created);
+        setDraft(toDraft(created));
+        await onSaved(created);
         return;
       }
       // isDefault goes only when it changed
       const { isDefault, ...rest } = fields;
-      onSaved(
+      await onSaved(
         await updateProfile(
           profile.id,
           isDefault === profile.isDefault ? rest : fields,
@@ -200,9 +227,7 @@ export function ProfileForm({
 
   return (
     <section>
-      <button type="button" onClick={onClose}>
-        Cancel
-      </button>
+      {cancelLink}
       <h2>{profile === null ? 'New profile' : 'Edit profile'}</h2>
       {profile?.inUse && <p>Changes apply to every plan using this profile.</p>}
       <form onSubmit={handleSubmit}>
