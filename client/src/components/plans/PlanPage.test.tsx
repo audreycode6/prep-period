@@ -5,14 +5,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Plan } from '@prep-period/shared';
 import { ApiError } from '../../api/client';
 import { getPlan } from '../../api/plans';
-import { PrintPage } from './PrintPage';
+import { PlanPage } from './PlanPage';
 
 vi.mock('../../api/plans');
 // the mocked plan lacks the profile and blocks PlanView needs, so PlanView
 // is replaced with one that renders nothing
 vi.mock('./PlanView', () => ({ PlanView: () => null }));
 
-// any title; the tests check PrintPage changes it
+// any title; the tests check PlanPage changes it
 const APP_TITLE = 'Prep Period';
 
 // any id; the tests only need the page, path and mocked plan to agree
@@ -23,44 +23,51 @@ beforeEach(() => {
 });
 
 /**
- * Renders PrintPage for the plan `PLAN_ID` names, at its print path, with a
- * stand-in for that plan's editor. Returns RTL's render result.
+ * Renders PlanPage for the plan `PLAN_ID` names, at its path, with stand-ins
+ * for the plan list and that plan's editor. `onDuplicate` defaults to one
+ * that resolves. Returns RTL's render result.
  */
-function renderPrintPage() {
+function renderPlanPage(
+  onDuplicate: () => Promise<void> = () => Promise.resolve(),
+) {
   const router = createMemoryRouter(
     [
-      { path: '/plans/:planId/print', element: <PrintPage planId={PLAN_ID} /> },
+      {
+        path: '/plans/:planId',
+        element: <PlanPage planId={PLAN_ID} onDuplicate={onDuplicate} />,
+      },
       { path: '/plans/:planId/edit', element: <p>Plan editor</p> },
+      { path: '/plans', element: <p>Plan list</p> },
     ],
-    { initialEntries: [`/plans/${PLAN_ID}/print`] },
+    { initialEntries: [`/plans/${PLAN_ID}`] },
   );
   return render(<RouterProvider router={router} />);
 }
 
 /**
- * Renders PrintPage with the plan loading as one titled `title`. Returns
- * RTL's render result.
+ * Renders PlanPage with a loaded plan that has only an id and `title`.
+ * Returns RTL's render result.
  */
-function renderLoadedPrintPage(title: string) {
+function renderLoadedPlanPage(title: string) {
   vi.mocked(getPlan).mockResolvedValue({ id: PLAN_ID, title } as Plan);
-  return renderPrintPage();
+  return renderPlanPage();
 }
 
-describe('PrintPage', () => {
+describe('PlanPage', () => {
   it("titles the tab with the plan's title once the plan loads", async () => {
-    renderLoadedPrintPage('Thursday sub plan');
+    renderLoadedPlanPage('Thursday sub plan');
     await waitFor(() => expect(document.title).toBe('Thursday sub plan'));
   });
 
   it('puts back the title it replaced when the page closes', async () => {
-    const { unmount } = renderLoadedPrintPage('Thursday sub plan');
+    const { unmount } = renderLoadedPlanPage('Thursday sub plan');
     await waitFor(() => expect(document.title).toBe('Thursday sub plan'));
     unmount();
     expect(document.title).toBe(APP_TITLE);
   });
 
   it('enables the Print button once the plan loads', async () => {
-    renderLoadedPrintPage('Thursday sub plan');
+    renderLoadedPlanPage('Thursday sub plan');
     const printButton = screen.getByRole('button', { name: 'Print' });
 
     expect(printButton).toBeDisabled();
@@ -70,7 +77,7 @@ describe('PrintPage', () => {
   it("opens the browser's print dialog when the Print button is clicked", async () => {
     const user = userEvent.setup();
     const print = vi.spyOn(window, 'print').mockImplementation(() => {});
-    renderLoadedPrintPage('Thursday sub plan');
+    renderLoadedPlanPage('Thursday sub plan');
     const printButton = screen.getByRole('button', { name: 'Print' });
 
     await waitFor(() => expect(printButton).toBeEnabled());
@@ -78,13 +85,11 @@ describe('PrintPage', () => {
     expect(print).toHaveBeenCalledOnce();
   });
 
-  it('shows the load error and keeps the Print button disabled', async () => {
-    vi.mocked(getPlan).mockRejectedValue(new Error('Plan not found'));
-    renderPrintPage();
+  it('shows the error and keeps the Print button disabled when the plan fails to load', async () => {
+    vi.mocked(getPlan).mockRejectedValue(new Error('Network error'));
+    renderPlanPage();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Plan not found',
-    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('Network error');
     expect(screen.queryByText('Loading plan...')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Print' })).toBeDisabled();
   });
@@ -93,21 +98,34 @@ describe('PrintPage', () => {
     vi.mocked(getPlan).mockRejectedValue(
       new ApiError(404, { error: 'plan not found' }, 'Not Found'),
     );
-    renderPrintPage();
+    renderPlanPage();
 
     expect(
       await screen.findByRole('heading', { name: 'Plan not found' }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("This plan doesn't exist. It may have been deleted."),
-    ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it("opens the plan's editor when the Back to plan link is clicked", async () => {
+  it("opens the plan's editor when the Edit link is clicked", async () => {
     const user = userEvent.setup();
-    renderLoadedPrintPage('Thursday sub plan');
-    await user.click(screen.getByRole('link', { name: 'Back to plan' }));
+    renderLoadedPlanPage('Thursday sub plan');
+    await user.click(screen.getByRole('link', { name: 'Edit' }));
     expect(screen.getByText('Plan editor')).toBeInTheDocument();
+  });
+
+  it('opens the plan list when the Back to plans link is clicked', async () => {
+    const user = userEvent.setup();
+    renderLoadedPlanPage('Thursday sub plan');
+    await user.click(screen.getByRole('link', { name: 'Back to plans' }));
+    expect(screen.getByText('Plan list')).toBeInTheDocument();
+  });
+
+  it('shows the error when Duplicate is clicked and onDuplicate rejects', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getPlan).mockResolvedValue({ id: PLAN_ID } as Plan);
+    renderPlanPage(() => Promise.reject(new Error('Network error')));
+
+    await user.click(screen.getByRole('button', { name: 'Duplicate' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Network error');
   });
 });

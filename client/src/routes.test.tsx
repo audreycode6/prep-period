@@ -9,7 +9,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClassroomProfile, Plan, Teacher } from '@prep-period/shared';
 import { getCurrentTeacher, login, logout } from './api/auth';
 import { ApiError } from './api/client';
-import { getHealth } from './api/health';
 import {
   createPlan,
   deletePlan,
@@ -27,7 +26,6 @@ import {
 import { routes } from './routes';
 
 vi.mock('./api/auth');
-vi.mock('./api/health');
 vi.mock('./api/plans');
 vi.mock('./api/profiles');
 
@@ -66,7 +64,6 @@ const PLAN: Plan = {
 
 beforeEach(() => {
   vi.mocked(getCurrentTeacher).mockResolvedValue(TEACHER);
-  vi.mocked(getHealth).mockReturnValue(new Promise(() => {}));
   vi.mocked(getPlans).mockResolvedValue([]);
   vi.mocked(getProfiles).mockResolvedValue([PROFILE]);
   vi.mocked(getPlan).mockImplementation(async (id) => ({ ...PLAN, id }));
@@ -150,7 +147,7 @@ describe('routes: paths', () => {
     const user = userEvent.setup();
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.mocked(deletePlan).mockResolvedValue(undefined);
-    const router = renderAt('/plans', '/plans/plan-1/edit');
+    const router = renderAt('/plans', `/plans/${PLAN.id}/edit`);
 
     await user.click(
       await screen.findByRole('button', { name: 'Delete plan' }),
@@ -167,7 +164,7 @@ describe('routes: signing in and out', () => {
       new ApiError(401, { error: 'not signed in' }, 'Unauthorized'),
     );
     vi.mocked(login).mockResolvedValue(TEACHER);
-    const router = renderAt('/plans/plan-1/edit');
+    const router = renderAt(`/plans/${PLAN.id}/edit`);
 
     await user.type(await screen.findByLabelText('Email'), TEACHER.email);
     await user.type(screen.getByLabelText('Password'), 'password');
@@ -176,7 +173,7 @@ describe('routes: signing in and out', () => {
     expect(
       await screen.findByRole('heading', { name: PLAN.title }),
     ).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/plans/plan-1/edit');
+    expect(router.state.location.pathname).toBe(`/plans/${PLAN.id}/edit`);
   });
 
   it('opens the plan list on sign-in from an unknown path', async () => {
@@ -202,7 +199,7 @@ describe('routes: signing in and out', () => {
     vi.mocked(logout).mockResolvedValue(undefined);
     vi.mocked(login).mockResolvedValue(TEACHER);
     const { router, user } =
-      await renderEditorWithDraftBlock('/plans/plan-1/edit');
+      await renderEditorWithDraftBlock(`/plans/${PLAN.id}/edit`);
 
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     await user.type(await screen.findByLabelText('Email'), TEACHER.email);
@@ -226,9 +223,9 @@ describe('routes: unsaved changes', () => {
       leave: (router) => router.navigate(-1),
     },
     {
-      way: 'the Back to plans link',
+      way: 'the Close link',
       leave: (_router, user) =>
-        user.click(screen.getByRole('link', { name: 'Back to plans' })),
+        user.click(screen.getByRole('link', { name: 'Close' })),
     },
   ])(
     'asks before leaving by $way, and cancelling the confirmation keeps the page and its draft',
@@ -236,12 +233,12 @@ describe('routes: unsaved changes', () => {
       const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
       const { router, user } = await renderEditorWithDraftBlock(
         '/plans',
-        '/plans/plan-1/edit',
+        `/plans/${PLAN.id}/edit`,
       );
 
       await leave(router, user);
       await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
-      expect(router.state.location.pathname).toBe('/plans/plan-1/edit');
+      expect(router.state.location.pathname).toBe(`/plans/${PLAN.id}/edit`);
       expect(screen.getByLabelText('Title')).toHaveValue('Reading');
     },
   );
@@ -262,7 +259,7 @@ describe('routes: unsaved changes', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const { router, user } = await renderEditorWithDraftBlock(
       '/plans',
-      '/plans/plan-1/edit',
+      `/plans/${PLAN.id}/edit`,
     );
 
     await router.navigate(-1);
@@ -280,13 +277,14 @@ describe('routes: unsaved changes', () => {
 
   it("accepting the Duplicate button's confirmation makes and opens the copy, without asking again", async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    vi.mocked(duplicatePlan).mockResolvedValue({ ...PLAN, id: 'copy-1' });
+    const copy = { ...PLAN, id: 'copy-1' };
+    vi.mocked(duplicatePlan).mockResolvedValue(copy);
     const { router, user } =
-      await renderEditorWithDraftBlock('/plans/plan-1/edit');
+      await renderEditorWithDraftBlock(`/plans/${PLAN.id}/edit`);
 
     await user.click(screen.getByRole('button', { name: 'Duplicate' }));
     await waitFor(() =>
-      expect(router.state.location.pathname).toBe('/plans/copy-1/edit'),
+      expect(router.state.location.pathname).toBe(`/plans/${copy.id}/edit`),
     );
     expect(confirm).toHaveBeenCalledOnce();
   });
@@ -294,11 +292,11 @@ describe('routes: unsaved changes', () => {
   it("cancelling the Duplicate button's confirmation makes no copy and keeps the page", async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     const { router, user } =
-      await renderEditorWithDraftBlock('/plans/plan-1/edit');
+      await renderEditorWithDraftBlock(`/plans/${PLAN.id}/edit`);
 
     await user.click(screen.getByRole('button', { name: 'Duplicate' }));
     expect(duplicatePlan).not.toHaveBeenCalled();
-    expect(router.state.location.pathname).toBe('/plans/plan-1/edit');
+    expect(router.state.location.pathname).toBe(`/plans/${PLAN.id}/edit`);
   });
 
   it('deleting a plan with unsaved changes asks only the delete confirmation', async () => {
@@ -306,7 +304,7 @@ describe('routes: unsaved changes', () => {
     vi.mocked(deletePlan).mockResolvedValue(undefined);
     const { router, user } = await renderEditorWithDraftBlock(
       '/plans',
-      '/plans/plan-1/edit',
+      `/plans/${PLAN.id}/edit`,
     );
 
     await user.click(screen.getByRole('button', { name: 'Delete plan' }));
@@ -318,7 +316,7 @@ describe('routes: unsaved changes', () => {
 describe('routes: reloading or closing the tab', () => {
   it('has the browser ask before reloading or closing only once the page has unsaved changes', async () => {
     const user = userEvent.setup();
-    renderAt('/plans/plan-1/edit');
+    renderAt(`/plans/${PLAN.id}/edit`);
     const title = await screen.findByLabelText('Title');
 
     // browsers show their prompt when a page cancels this event
@@ -334,7 +332,7 @@ describe('routes: reloading or closing the tab', () => {
 });
 
 describe('routes: links from the plan list', () => {
-  it("the Open link opens that plan's editor", async () => {
+  it('the Open link opens that saved plan', async () => {
     const user = userEvent.setup();
     vi.mocked(getPlans).mockResolvedValue([
       {
@@ -351,54 +349,70 @@ describe('routes: links from the plan list', () => {
     await user.click(
       await screen.findByRole('link', { name: `Open "${PLAN.title}"` }),
     );
-    expect(router.state.location.pathname).toBe('/plans/plan-1/edit');
+    expect(router.state.location.pathname).toBe(`/plans/${PLAN.id}`);
   });
 
   it("the New plan button opens the new plan's editor", async () => {
     const user = userEvent.setup();
-    vi.mocked(createPlan).mockResolvedValue({ ...PLAN, id: 'plan-2' });
+    const created = { ...PLAN, id: 'plan-2' };
+    vi.mocked(createPlan).mockResolvedValue(created);
     const router = renderAt('/plans');
 
     await user.type(await screen.findByLabelText('Title'), 'Friday sub plan');
     await user.click(screen.getByRole('button', { name: 'New plan' }));
     await waitFor(() =>
-      expect(router.state.location.pathname).toBe('/plans/plan-2/edit'),
+      expect(router.state.location.pathname).toBe(`/plans/${created.id}/edit`),
     );
   });
 });
 
-describe('routes: links from the plan editor', () => {
-  it("the Print View link opens the plan's print page", async () => {
+describe('routes: links from the saved plan', () => {
+  it("the Duplicate button makes a copy and opens the copy's editor", async () => {
     const user = userEvent.setup();
-    const router = renderAt('/plans/plan-1/edit');
+    const copy = { ...PLAN, id: 'copy-1' };
+    vi.mocked(duplicatePlan).mockResolvedValue(copy);
+    const router = renderAt(`/plans/${PLAN.id}`);
 
-    await user.click(await screen.findByRole('link', { name: 'Print View' }));
-    expect(router.state.location.pathname).toBe('/plans/plan-1/print');
+    await user.click(await screen.findByRole('button', { name: 'Duplicate' }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/plans/${copy.id}/edit`),
+    );
+    expect(duplicatePlan).toHaveBeenCalledWith(PLAN.id);
+  });
+});
+
+describe('routes: links from the plan editor', () => {
+  it('the Close link opens the saved plan', async () => {
+    const user = userEvent.setup();
+    const router = renderAt(`/plans/${PLAN.id}/edit`);
+
+    await user.click(await screen.findByRole('link', { name: 'Close' }));
+    expect(router.state.location.pathname).toBe(`/plans/${PLAN.id}`);
     expect(
-      await screen.findByRole('button', { name: 'Print' }),
+      await screen.findByRole('link', { name: 'Edit' }),
     ).toBeInTheDocument();
   });
 
   it("the Edit profile link opens the plan's profile in the profile form, with the plan to return to", async () => {
     const user = userEvent.setup();
     vi.mocked(getProfile).mockResolvedValue(PROFILE);
-    const router = renderAt('/plans/plan-1/edit');
+    const router = renderAt(`/plans/${PLAN.id}/edit`);
 
     await user.click(await screen.findByRole('link', { name: 'Edit profile' }));
-    expect(router.state.location.pathname).toBe('/profiles/profile-1/edit');
-    expect(router.state.location.search).toBe('?planId=plan-1');
+    expect(router.state.location.pathname).toBe(`/profiles/${PROFILE.id}/edit`);
+    expect(router.state.location.search).toBe(`?planId=${PLAN.id}`);
   });
 
   it('choosing New classroom profile... in the Classroom profile dropdown opens a blank profile form, with the plan to return to', async () => {
     const user = userEvent.setup();
-    const router = renderAt('/plans/plan-1/edit');
+    const router = renderAt(`/plans/${PLAN.id}/edit`);
 
     const profileSelect = await screen.findByLabelText('Classroom profile');
     // the dropdown stays disabled until its profiles load
     await waitFor(() => expect(profileSelect).toBeEnabled());
     await user.selectOptions(profileSelect, 'New classroom profile...');
     expect(router.state.location.pathname).toBe('/profiles/new');
-    expect(router.state.location.search).toBe('?planId=plan-1');
+    expect(router.state.location.search).toBe(`?planId=${PLAN.id}`);
   });
 });
 
@@ -418,8 +432,8 @@ describe('routes: leaving the profile form', () => {
     vi.mocked(getProfile).mockResolvedValue(PROFILE);
     vi.mocked(updateProfile).mockResolvedValue(renamed);
     const router = renderAt(
-      '/plans/plan-1/edit',
-      '/profiles/profile-1/edit?planId=plan-1',
+      `/plans/${PLAN.id}/edit`,
+      `/profiles/${PROFILE.id}/edit?planId=${PLAN.id}`,
     );
 
     const name = await screen.findByLabelText('Name');
@@ -428,7 +442,7 @@ describe('routes: leaving the profile form', () => {
     await user.click(screen.getByRole('button', { name: 'Save profile' }));
 
     await waitFor(() =>
-      expect(router.state.location.pathname).toBe('/plans/plan-1/edit'),
+      expect(router.state.location.pathname).toBe(`/plans/${PLAN.id}/edit`),
     );
     expect(updatePlan).not.toHaveBeenCalled();
   });
@@ -442,7 +456,7 @@ describe('routes: leaving the profile form', () => {
     vi.mocked(updatePlan)
       .mockRejectedValueOnce(new Error('Network error'))
       .mockResolvedValue({ ...PLAN, profile: created });
-    const router = renderAt('/profiles/new?planId=plan-1');
+    const router = renderAt(`/profiles/new?planId=${PLAN.id}`);
     const name = await screen.findByLabelText('Name');
 
     // first click: the profile is created, saving it to the plan fails
@@ -454,9 +468,9 @@ describe('routes: leaving the profile form', () => {
     // second click: saves the created profile to the plan, then opens it
     await user.click(screen.getByRole('button', { name: 'Save profile' }));
     await waitFor(() =>
-      expect(router.state.location.pathname).toBe('/plans/plan-1/edit'),
+      expect(router.state.location.pathname).toBe(`/plans/${PLAN.id}/edit`),
     );
-    expect(updatePlan).toHaveBeenLastCalledWith('plan-1', {
+    expect(updatePlan).toHaveBeenLastCalledWith(PLAN.id, {
       profileId: created.id,
     });
   });
@@ -467,18 +481,18 @@ describe('routes: leaving the profile form', () => {
     vi.mocked(createProfile).mockResolvedValue(created);
     vi.mocked(updatePlan).mockResolvedValue({ ...PLAN, profile: created });
     const router = renderAt(
-      '/plans/plan-1/edit',
-      '/profiles/new?planId=plan-1',
+      `/plans/${PLAN.id}/edit`,
+      `/profiles/new?planId=${PLAN.id}`,
     );
 
-    await user.type(await screen.findByLabelText('Name'), 'Room 14');
+    await user.type(await screen.findByLabelText('Name'), created.name);
     await user.click(screen.getByRole('button', { name: 'Save profile' }));
 
     await waitFor(() =>
-      expect(router.state.location.pathname).toBe('/plans/plan-1/edit'),
+      expect(router.state.location.pathname).toBe(`/plans/${PLAN.id}/edit`),
     );
-    expect(updatePlan).toHaveBeenCalledWith('plan-1', {
-      profileId: 'profile-2',
+    expect(updatePlan).toHaveBeenCalledWith(PLAN.id, {
+      profileId: created.id,
     });
   });
 });
