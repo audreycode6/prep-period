@@ -165,14 +165,13 @@ export function PlanEditor({
 
   return (
     <section>
-      <Link to="/plans">Back to plans</Link>
+      <Link to={`/plans/${planId}`}>Close</Link>
       {error && <p role="alert">{error}</p>}
       {plan === null ? (
         !error && <p>Loading plan...</p>
       ) : (
         <>
           <h2>{plan.title}</h2>
-          <Link to={`/plans/${plan.id}/print`}>Print View</Link>
           <TemplateToggle
             planId={plan.id}
             isTemplate={plan.isTemplate}
@@ -189,12 +188,6 @@ export function PlanEditor({
             Duplicate
           </button>
           {copyError && <p role="alert">{copyError}</p>}
-          <h3>Add a block</h3>
-          <BlockForm
-            submitLabel="Add block"
-            onSubmit={handleAdd}
-            onUnsavedChange={onUnsavedChangeFor('newBlock')}
-          />
           <PlanDate
             planId={plan.id}
             date={plan.date}
@@ -216,6 +209,12 @@ export function PlanEditor({
             todayNote={plan.todayNote}
             onSaved={setPlan}
             onUnsavedChange={onUnsavedChangeFor('todayNote')}
+          />
+          <h3>Add a block</h3>
+          <BlockForm
+            submitLabel="Add block"
+            onSubmit={handleAdd}
+            onUnsavedChange={onUnsavedChangeFor('newBlock')}
           />
           {plan.blocks.length === 0 ? (
             <p>No blocks yet.</p>

@@ -4,7 +4,6 @@ import type { Teacher } from '@prep-period/shared';
 import { ApiError, errorMessage } from './api/client';
 import { getCurrentTeacher } from './api/auth';
 import { AuthForm } from './components/auth/AuthForm';
-import { HealthStatus } from './components/app/HealthStatus';
 import { SignedInApp } from './components/app/SignedInApp';
 import { NOT_FOUND_ROUTE_ID } from './notFoundRoute';
 
@@ -43,7 +42,6 @@ export default function App() {
     <main>
       <header className="screen-only">
         <h1>Prep Period</h1>
-        <HealthStatus />
       </header>
       {auth.kind === 'checkingSession' && <p>Checking sign-in...</p>}
       {auth.kind === 'sessionCheckFailed' && <p role="alert">{auth.error}</p>}

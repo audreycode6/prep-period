@@ -131,7 +131,7 @@ export function PlanList({ onDuplicate }: Props) {
                   {/* labels name the plan, since every row's controls look
                       alike */}
                   <Link
-                    to={`/plans/${plan.id}/edit`}
+                    to={`/plans/${plan.id}`}
                     aria-label={`Open "${plan.title}"`}
                   >
                     Open

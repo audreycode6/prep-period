@@ -5,7 +5,7 @@ import { NOT_FOUND_ROUTE_ID } from './notFoundRoute';
 import {
   PlanEditorRoute,
   PlanListRoute,
-  PlanPrintRoute,
+  PlanRoute,
   ProfileFormRoute,
 } from './components/app/routePages';
 
@@ -17,8 +17,8 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <Navigate to="/plans" replace /> },
       { path: 'plans', element: <PlanListRoute /> },
+      { path: 'plans/:planId', element: <PlanRoute /> },
       { path: 'plans/:planId/edit', element: <PlanEditorRoute /> },
-      { path: 'plans/:planId/print', element: <PlanPrintRoute /> },
       { path: 'profiles/new', element: <ProfileFormRoute /> },
       { path: 'profiles/:profileId/edit', element: <ProfileFormRoute /> },
       { id: NOT_FOUND_ROUTE_ID, path: '*', element: <NotFoundPage /> },

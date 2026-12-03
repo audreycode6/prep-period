@@ -3,7 +3,7 @@ import type { ClassroomProfile } from '@prep-period/shared';
 import { updatePlan } from '../../api/plans';
 import { PlanEditor } from '../plans/PlanEditor';
 import { PlanList } from '../plans/PlanList';
-import { PrintPage } from '../plans/PrintPage';
+import { PlanPage } from '../plans/PlanPage';
 import { ProfileForm } from '../profiles/ProfileForm';
 import { useSignedInContext } from './signedInContext';
 
@@ -15,6 +15,17 @@ import { useSignedInContext } from './signedInContext';
 export function PlanListRoute() {
   const { duplicateAndEdit } = useSignedInContext();
   return <PlanList onDuplicate={duplicateAndEdit} />;
+}
+
+/**
+ * The saved plan at `/plans/:planId`.
+ */
+export function PlanRoute() {
+  const planId = useParams().planId!;
+  const { duplicateAndEdit } = useSignedInContext();
+  return (
+    <PlanPage planId={planId} onDuplicate={() => duplicateAndEdit(planId)} />
+  );
 }
 
 /**
@@ -35,14 +46,6 @@ export function PlanEditorRoute() {
       onUnsavedChange={onUnsavedChange}
     />
   );
-}
-
-/**
- * The print view of the plan at `/plans/:planId/print`.
- */
-export function PlanPrintRoute() {
-  const planId = useParams().planId!;
-  return <PrintPage planId={planId} />;
 }
 
 /**
