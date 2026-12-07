@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import {
+  archivedQuerySchema,
   profileCreateSchema,
   profileUpdateSchema,
   type ApiErrorBody,
@@ -12,6 +13,7 @@ import {
   deleteProfile,
   findProfile,
   insertProfile,
+  listArchivedProfiles,
   listProfiles,
   updateProfile,
 } from '../db/profiles.js';
@@ -25,8 +27,22 @@ type IdParams = { id: string };
 
 profilesRouter.get(
   '/',
-  async (req: Request, res: Response<ClassroomProfileSummary[]>) => {
-    res.json(await listProfiles(req.teacherId!));
+  async (
+    req: Request,
+    res: Response<ClassroomProfileSummary[] | ApiErrorBody>,
+  ) => {
+    const result = archivedQuerySchema.safeParse(req.query);
+    if (!result.success) {
+      res.status(400).json({
+        error: 'invalid query',
+        fields: z.flattenError(result.error).fieldErrors,
+      });
+      return;
+    }
+    const profiles = result.data.archived
+      ? await listArchivedProfiles(req.teacherId!)
+      : await listProfiles(req.teacherId!);
+    res.json(profiles);
   },
 );
 

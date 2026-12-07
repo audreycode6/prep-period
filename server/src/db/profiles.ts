@@ -79,6 +79,19 @@ export async function listProfiles(
 }
 
 /**
+ * Lists the teacher's archived profiles, ordered by name.
+ */
+export async function listArchivedProfiles(
+  teacherId: string,
+): Promise<ClassroomProfileSummary[]> {
+  const rows = await profilesWithInUse(db)
+    .where({ teacher_id: teacherId })
+    .whereNotNull('archived_at')
+    .orderBy('name');
+  return rows.map(toSummary);
+}
+
+/**
  * Finds a teacher's live profile by id. Returns undefined when it is not
  * found, archived, or not theirs.
  */

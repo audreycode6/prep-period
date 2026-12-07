@@ -71,6 +71,13 @@ export const profileCreateSchema = profileFieldsSchema.extend({
 
 export const profileUpdateSchema = profileFieldsSchema.partial();
 
+export const archivedQuerySchema = z.object({
+  archived: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+});
+
 export type ProfileCreate = z.infer<typeof profileCreateSchema>;
 export type ProfileUpdate = z.infer<typeof profileUpdateSchema>;
 

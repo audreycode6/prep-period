@@ -94,7 +94,7 @@ describe('profiles: another teacher', () => {
     expect(await profileRow(owner.profileId)).toEqual(ownerBefore);
   });
 
-  it("GET /api/profiles lists only the caller's own profiles", async () => {
+  it("lists only the caller's own profiles on GET", async () => {
     const { other } = await twoTeachers();
 
     const res = await other.agent.get('/api/profiles');
@@ -108,6 +108,19 @@ describe('profiles: another teacher', () => {
         inUse: false,
         isArchived: false,
       },
+    ]);
+  });
+
+  it("lists only the caller's own archived profiles on GET ?archived=true", async () => {
+    const { owner, other } = await twoTeachers();
+    await owner.agent.post(`/api/profiles/${owner.profileId}/archive`);
+    await other.agent.post(`/api/profiles/${other.profileId}/archive`);
+
+    const res = await other.agent.get('/api/profiles?archived=true');
+
+    expect(res.status).toBe(200);
+    expect(res.body.map((profile: { id: string }) => profile.id)).toEqual([
+      other.profileId,
     ]);
   });
 });
@@ -383,12 +396,71 @@ describe('profiles: one teacher', () => {
     expect(res.body.isDefault).toBe(true);
     expect((await profileRow(user.profileId)).is_default).toBe(false);
   });
+
+  it('lists only archived profiles, by name, on GET ?archived=true', async () => {
+    const user = await teacherWithProfile(createApp(), 'user@example.com');
+    // the list is sorted by name, so Art room comes first even though
+    // Science lab is created first and archived last
+    const lastByName = await user.agent
+      .post('/api/profiles')
+      .send({ name: 'Science lab' });
+    const firstByName = await user.agent
+      .post('/api/profiles')
+      .send({ name: 'Art room' });
+    await user.agent.post(`/api/profiles/${firstByName.body.id}/archive`);
+    await user.agent.post(`/api/profiles/${lastByName.body.id}/archive`);
+
+    const archived = await user.agent.get('/api/profiles?archived=true');
+
+    expect(archived.status).toBe(200);
+    expect(archived.body).toEqual([
+      {
+        id: firstByName.body.id,
+        name: 'Art room',
+        isDefault: false,
+        inUse: false,
+        isArchived: true,
+      },
+      {
+        id: lastByName.body.id,
+        name: 'Science lab',
+        isDefault: false,
+        inUse: false,
+        isArchived: true,
+      },
+    ]);
+  });
+
+  it('lists only live profiles on GET ?archived=false', async () => {
+    const user = await teacherWithProfile(createApp(), 'user@example.com');
+    const archivedProfile = await user.agent
+      .post('/api/profiles')
+      .send({ name: 'Science lab' });
+    await user.agent.post(`/api/profiles/${archivedProfile.body.id}/archive`);
+
+    const res = await user.agent.get('/api/profiles?archived=false');
+
+    expect(res.status).toBe(200);
+    expect(res.body.map((profile: { id: string }) => profile.id)).toEqual([
+      user.profileId,
+    ]);
+  });
 });
 
 /* Test input the schemas or the id check refuse:
- each one is answered with a 400 before any query runs.
+ each one is refused before any profile is looked up.
  */
 describe('profiles: bad input', () => {
+  it('answers 400 naming archived in fields when GET ?archived= is anything but true or false', async () => {
+    const user = await teacherWithProfile(createApp(), 'user@example.com');
+
+    const res = await user.agent.get('/api/profiles?archived=yes');
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('invalid query');
+    expect(res.body.fields).toHaveProperty('archived');
+  });
+
   it('answers 400 with fields.name on a blank name, for POST and PATCH', async () => {
     const user = await teacherWithProfile(createApp(), 'user@example.com');
 
