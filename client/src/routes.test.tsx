@@ -64,7 +64,12 @@ const PLAN: Plan = {
 
 beforeEach(() => {
   vi.mocked(getCurrentTeacher).mockResolvedValue(TEACHER);
-  vi.mocked(getPlans).mockResolvedValue([]);
+  vi.mocked(getPlans).mockResolvedValue({
+    plans: [],
+    total: 0,
+    page: 1,
+    pageSize: 20,
+  });
   vi.mocked(getProfiles).mockResolvedValue([PROFILE]);
   vi.mocked(getPlan).mockImplementation(async (id) => ({ ...PLAN, id }));
 });
@@ -334,16 +339,21 @@ describe('routes: reloading or closing the tab', () => {
 describe('routes: links from the plan list', () => {
   it('the Open link opens that saved plan', async () => {
     const user = userEvent.setup();
-    vi.mocked(getPlans).mockResolvedValue([
-      {
-        id: PLAN.id,
-        title: PLAN.title,
-        date: PLAN.date,
-        isTemplate: PLAN.isTemplate,
-        updatedAt: PLAN.updatedAt,
-        profile: { id: PROFILE.id, name: PROFILE.name, isArchived: false },
-      },
-    ]);
+    vi.mocked(getPlans).mockResolvedValue({
+      plans: [
+        {
+          id: PLAN.id,
+          title: PLAN.title,
+          date: PLAN.date,
+          isTemplate: PLAN.isTemplate,
+          updatedAt: PLAN.updatedAt,
+          profile: { id: PROFILE.id, name: PROFILE.name, isArchived: false },
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+    });
     const router = renderAt('/plans');
 
     await user.click(

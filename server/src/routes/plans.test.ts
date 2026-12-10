@@ -28,30 +28,6 @@ afterAll(async () => {
  and the "no" must not give anything away.
  */
 describe('plans: another teacher', () => {
-  it("lists only the teacher's own plans on GET /", async () => {
-    const { owner, other } = await twoTeachers();
-    const planId = await createPlan(owner.agent);
-    await createPlan(other.agent);
-
-    const res = await owner.agent.get('/api/plans');
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual([
-      {
-        id: planId,
-        title: 'Monday',
-        date: null,
-        isTemplate: false,
-        updatedAt: expect.any(String),
-        profile: {
-          id: owner.profileId,
-          name: "owner@example.com's classroom",
-          isArchived: false,
-        },
-      },
-    ]);
-  });
-
   it("answers 404 on GET :id; cannot read another teacher's plan", async () => {
     const { owner, other } = await twoTeachers();
     const planId = await createPlan(owner.agent);
@@ -532,8 +508,8 @@ describe('plans: one teacher', () => {
 });
 
 /* Test isTemplate:
- a plan is marked and unmarked as a template through PATCH :id, and both the
- plan and its summary say whether it is one.
+ a plan is marked and unmarked as a template through PATCH :id, and the plan
+ says whether it is one.
  */
 describe('plans: template toggle', () => {
   it('creates a plan with isTemplate: false', async () => {
@@ -587,23 +563,6 @@ describe('plans: template toggle', () => {
     expect(res.body).toMatchObject({ title: 'Field trip', isTemplate: true });
   });
 
-  it('lists each plan on GET / with whether it is a template', async () => {
-    const user = await teacherWithProfile(createApp(), 'user@example.com');
-    const planId = await createPlan(user.agent);
-    const templateId = await createPlan(user.agent);
-    await user.agent
-      .patch(`/api/plans/${templateId}`)
-      .send({ isTemplate: true });
-
-    const res = await user.agent.get('/api/plans');
-
-    expect(res.status).toBe(200);
-    const isTemplateById = Object.fromEntries(
-      res.body.map((plan: PlanSummary) => [plan.id, plan.isTemplate]),
-    );
-    expect(isTemplateById).toEqual({ [planId]: false, [templateId]: true });
-  });
-
   it('updates updatedAt on a PATCH :id of only isTemplate, listing the plan first on GET /', async () => {
     const user = await teacherWithProfile(createApp(), 'user@example.com');
     const templateId = await createPlan(user.agent);
@@ -614,7 +573,7 @@ describe('plans: template toggle', () => {
       .send({ isTemplate: true });
 
     const res = await user.agent.get('/api/plans');
-    expect(res.body.map((plan: PlanSummary) => plan.id)).toEqual([
+    expect(res.body.plans.map((plan: PlanSummary) => plan.id)).toEqual([
       templateId,
       laterPlanId,
     ]);

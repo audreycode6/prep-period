@@ -3,11 +3,12 @@ import { z } from 'zod';
 import {
   blockCreateSchema,
   planCreateSchema,
+  planListQuerySchema,
   planUpdateSchema,
   type ApiErrorBody,
   type Block,
   type Plan,
-  type PlanSummary,
+  type PlanListResponse,
 } from '@prep-period/shared';
 import { insertBlock } from '../db/blocks.js';
 import {
@@ -27,9 +28,20 @@ plansRouter.use(requireAuth);
 type IdParams = { id: string };
 type PlanIdParams = { planId: string };
 
-plansRouter.get('/', async (req: Request, res: Response<PlanSummary[]>) => {
-  res.json(await listPlans(req.teacherId!));
-});
+plansRouter.get(
+  '/',
+  async (req: Request, res: Response<PlanListResponse | ApiErrorBody>) => {
+    const result = planListQuerySchema.safeParse(req.query);
+    if (!result.success) {
+      res.status(400).json({
+        error: 'invalid query',
+        fields: z.flattenError(result.error).fieldErrors,
+      });
+      return;
+    }
+    res.json(await listPlans(req.teacherId!, result.data));
+  },
+);
 
 plansRouter.post(
   '/',
