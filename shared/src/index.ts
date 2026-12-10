@@ -229,3 +229,29 @@ export type PlanSummary = Pick<
 > & {
   profile: Pick<ClassroomProfile, 'id' | 'name' | 'isArchived'>;
 };
+
+export const PLAN_KINDS = ['all', 'plans', 'templates'] as const;
+export type PlanKind = (typeof PLAN_KINDS)[number];
+
+export const planListQuerySchema = z.object({
+  // the longest a title can be
+  query: z.string().trim().max(255).optional(),
+  profileId: z.uuid().optional(),
+  kind: z.enum(PLAN_KINDS).default('all'),
+  page: z
+    .string()
+    .regex(/^\d+$/, 'Page must be a whole number')
+    .transform(Number)
+    .pipe(z.int().min(1))
+    .default(1),
+});
+
+export type PlanListQuery = z.infer<typeof planListQuerySchema>;
+
+export type PlanListResponse = {
+  plans: PlanSummary[];
+  // the number of plans matching query, profileId and kind, across all pages
+  total: number;
+  page: number;
+  pageSize: number;
+};
