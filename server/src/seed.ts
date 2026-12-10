@@ -14,7 +14,9 @@ async function seed() {
       })
       .returning('id');
 
-    const [defaultProfile] = await trx('classroom_profiles')
+    const [defaultProfile, afterSchoolProfile, summerCampProfile] = await trx(
+      'classroom_profiles',
+    )
       .insert([
         {
           teacher_id: teacher.id,
@@ -35,6 +37,12 @@ async function seed() {
           teacher_id: teacher.id,
           name: 'After School Program',
           is_default: false,
+        },
+        {
+          teacher_id: teacher.id,
+          name: 'Summer Camp 2026',
+          is_default: false,
+          archived_at: new Date('2026-08-28T12:00:00Z'),
         },
       ])
       .returning('id');
@@ -73,6 +81,64 @@ async function seed() {
         },
       ])
       .returning('id');
+
+    // enough plans for three pages of the plan list. Weekly plans are
+    // updated Monday to Thursday of their week, from Monday Aug 31, and the
+    // others on Fridays, so no two share an updated_at.
+    const weeklyPlans = [1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((week) =>
+      ['Math', 'Reading', 'Writing', 'Science'].map((subject, weekday) => ({
+        profile_id: defaultProfile.id,
+        title: `Week ${week} ${subject}`,
+        is_template: false,
+        updated_at: new Date(
+          Date.UTC(2026, 7, 31 + (week - 1) * 7 + weekday, 12),
+        ),
+      })),
+    );
+    const fridayPlan = (
+      title: string,
+      profileId: string,
+      isTemplate: boolean,
+      updatedOn: string,
+    ) => ({
+      profile_id: profileId,
+      title,
+      is_template: isTemplate,
+      updated_at: new Date(`${updatedOn}T12:00:00Z`),
+    });
+    const fridayPlans = [
+      fridayPlan('Sub plan: Math', defaultProfile.id, true, '2026-09-04'),
+      fridayPlan('Homework Club', afterSchoolProfile.id, false, '2026-09-11'),
+      fridayPlan(
+        'Summer Camp Week 1',
+        summerCampProfile.id,
+        false,
+        '2026-09-18',
+      ),
+      fridayPlan('Field trip day', defaultProfile.id, true, '2026-09-25'),
+      fridayPlan(
+        'After School Math Games',
+        afterSchoolProfile.id,
+        false,
+        '2026-10-02',
+      ),
+      fridayPlan(
+        'Summer Camp Sub plan',
+        summerCampProfile.id,
+        true,
+        '2026-10-09',
+      ),
+      fridayPlan('100% Day', defaultProfile.id, false, '2026-10-16'),
+      fridayPlan('Sub plan: Reading', defaultProfile.id, true, '2026-10-23'),
+    ];
+    await trx('plans').insert(
+      [...weeklyPlans, ...fridayPlans].map((plan) => ({
+        ...plan,
+        teacher_id: teacher.id,
+        created_at: plan.updated_at,
+      })),
+    );
+
     const [mathBlock] = await trx('blocks')
       .insert([
         {
@@ -167,12 +233,14 @@ async function seed() {
         block_id: mathBlock.id,
         type: 'good_to_know',
         text: 'Other strategies for working with teen numbers: count on, draw it out, numberbond',
+        position: 0,
       },
       {
         block_id: mathBlock.id,
         activity_id: mathExitTicket.id,
         type: 'if_time',
         text: 'Done Early: help organize cubes into groups of ten',
+        position: 1,
       },
     ]);
 
