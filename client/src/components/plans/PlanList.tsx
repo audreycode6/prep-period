@@ -42,7 +42,7 @@ export function PlanList({ onDuplicate }: Props) {
 
   useEffect(() => {
     getPlans()
-      .then(setPlans)
+      .then((response) => setPlans(response.plans))
       .catch((err: unknown) => setLoadError(errorMessage(err)));
     getProfiles()
       .then(setProfiles)

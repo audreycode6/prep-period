@@ -3,13 +3,17 @@ import type {
   BlockCreateRequest,
   Plan,
   PlanCreateRequest,
-  PlanSummary,
+  PlanListResponse,
   PlanUpdate,
 } from '@prep-period/shared';
 import { apiDel, apiGet, apiPatch, apiPost } from './client';
 
+/**
+ * Returns the first page of the teacher's plans, most recently updated
+ * first, with the number of plans across all pages.
+ */
 export function getPlans() {
-  return apiGet<PlanSummary[]>('/plans');
+  return apiGet<PlanListResponse>('/plans');
 }
 
 export function getPlan(id: string) {
