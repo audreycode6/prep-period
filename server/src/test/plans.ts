@@ -50,6 +50,24 @@ export async function createPlan(agent: Agent): Promise<string> {
   return res.body.id;
 }
 
+/**
+ * Inserts a plan row whose updated_at is `updatedAt`, or the time of the
+ * insert when `updatedAt` is left out.
+ */
+export async function insertPlanRow(
+  teacherId: string,
+  profileId: string,
+  plan: { title: string; isTemplate?: boolean; updatedAt?: Date },
+): Promise<void> {
+  await db('plans').insert({
+    teacher_id: teacherId,
+    profile_id: profileId,
+    title: plan.title,
+    is_template: plan.isTemplate ?? false,
+    updated_at: plan.updatedAt ?? db.fn.now(),
+  });
+}
+
 /** Adds a block through the route and returns its id. */
 export async function addBlock(
   agent: Agent,
@@ -63,12 +81,12 @@ export async function addBlock(
   return res.body.id;
 }
 
-/** Reads the block's activity rows straight from Postgres, in order. */
+/** Reads the block's activity rows by position. */
 export async function activityRows(blockId: string) {
   return db('activities').where({ block_id: blockId }).orderBy('position');
 }
 
-/** Reads the block's annotation rows straight from Postgres, in order. */
+/** Reads the block's annotation rows by position. */
 export async function annotationRows(blockId: string) {
   return db('annotations').where({ block_id: blockId }).orderBy('position');
 }

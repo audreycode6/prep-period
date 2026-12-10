@@ -1,7 +1,8 @@
 import type {
   Plan,
   PlanCreate,
-  PlanSummary,
+  PlanListQuery,
+  PlanListResponse,
   PlanUpdate,
 } from '@prep-period/shared';
 import { db } from '../db.js';
@@ -23,16 +24,49 @@ import {
 // plans.title is a varchar(255)
 const TITLE_MAX_LENGTH = 255;
 const COPY_SUFFIX = ' (copy)';
+const PLANS_PER_PAGE = 20;
+const ILIKE_PATTERN_CHARACTERS = /[\\%_]/g;
 
 /**
- * Lists summaries of the teacher's plans, most recently updated first.
- * Templates and plans on archived profiles are included.
+ * Returns the text with a backslash before each `%`, `_` and `\`, so ILIKE
+ * matches them as themselves instead of as a pattern.
  */
-export async function listPlans(teacherId: string): Promise<PlanSummary[]> {
-  const rows: PlanSummaryRow[] = await db('plans')
+function escapeIlikePattern(text: string): string {
+  return text.replace(ILIKE_PATTERN_CHARACTERS, '\\$&');
+}
+
+/**
+ * Lists one page of summaries of the teacher's plans, most recently updated
+ * first, keeping only plans that match every filter given: a title
+ * containing case insensitive `query`, the profile `profileId`, and the `kind`.
+ * A blank `query` matches every title. Plans on archived profiles are
+ * included. `total` counts the matches across all pages, even on a page
+ * past the end, which has no plans.
+ */
+export async function listPlans(
+  teacherId: string,
+  { query, profileId, kind, page }: PlanListQuery,
+): Promise<PlanListResponse> {
+  const matchingPlans = db('plans')
     .join('classroom_profiles', 'classroom_profiles.id', 'plans.profile_id')
-    .where('plans.teacher_id', teacherId)
-    .orderBy('plans.updated_at', 'desc')
+    .where('plans.teacher_id', teacherId);
+  if (query)
+    matchingPlans.whereILike('plans.title', `%${escapeIlikePattern(query)}%`);
+  if (profileId) matchingPlans.where('plans.profile_id', profileId);
+  if (kind !== 'all') {
+    matchingPlans.where('plans.is_template', kind === 'templates');
+  }
+  // Postgres returns count(*) as a string
+  const [{ total }] = await matchingPlans.clone().count({ total: '*' });
+  const rows: PlanSummaryRow[] = await matchingPlans
+    // without id, plans with the same updated_at could change order between
+    // pages and show twice or not at all
+    .orderBy([
+      { column: 'plans.updated_at', order: 'desc' },
+      { column: 'plans.id' },
+    ])
+    .limit(PLANS_PER_PAGE)
+    .offset((page - 1) * PLANS_PER_PAGE)
     .select(
       'plans.id',
       'plans.title',
@@ -43,7 +77,12 @@ export async function listPlans(teacherId: string): Promise<PlanSummary[]> {
       'classroom_profiles.name as profile_name',
       'classroom_profiles.archived_at as profile_archived_at',
     );
-  return rows.map(toSummary);
+  return {
+    plans: rows.map(toSummary),
+    total: Number(total),
+    page,
+    pageSize: PLANS_PER_PAGE,
+  };
 }
 
 /**
